@@ -1,0 +1,99 @@
+@page "/event/{EventId:int}"
+@using Project4_EventApp.Services
+@inject EventService EventService
+@inject AttendanceService AttendanceService
+@inject NavigationManager Navigation
+
+<PageTitle>Event Details - EventEase</PageTitle>
+
+@if (isLoading)
+{
+    <div class="container">
+        <div class="row">
+            <div class="col-md-8 offset-md-2">
+                <p><em>Loading event details...</em></p>
+            </div>
+        </div>
+    </div>
+}
+else if (eventItem == null)
+{
+    <div class="container">
+        <div class="row">
+            <div class="col-md-8 offset-md-2">
+                <div class="alert alert-warning" role="alert">
+                    <h4 class="alert-heading">Event Not Found</h4>
+                    <p>The event you're looking for doesn't exist or has been removed.</p>
+                    <hr>
+                    <p class="mb-0">
+                        <a href="/events" class="btn btn-primary">Browse All Events</a>
+                        <a href="/" class="btn btn-secondary">Go to Home</a>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container">
+        <div class="row">
+            <div class="col-md-8 offset-md-2">
+                <h1>@eventItem.Name</h1>
+                
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <h5 class="card-title">Event Information</h5>
+                        <p class="card-text">
+                            <strong>Date:</strong> @eventItem.Date.ToString("MMMM dd, yyyy 'at' h:mm tt")<br />
+                            <strong>Location:</strong> @eventItem.Location<br />
+                            <strong>Total Registrations:</strong> @GetTotalRegistrations() attendee(s)<br />
+                            <strong>Checked In:</strong> @GetCheckedInCount() attendee(s)
+                        </p>
+                        @if (!string.IsNullOrWhiteSpace(eventItem.Description))
+                        {
+                            <p class="card-text"><strong>Description:</strong></p>
+                            <p class="card-text">@eventItem.Description</p>
+                        }
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <a href="/register/@eventItem.Id" class="btn btn-primary">Register for Event</a>
+                    <a href="/events" class="btn btn-secondary">Back to Events</a>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int EventId { get; set; }
+
+    private Event? eventItem;
+    private bool isLoading = true;
+
+    protected override void OnInitialized()
+    {
+        if (EventId <= 0)
+        {
+            isLoading = false;
+            return;
+        }
+
+        eventItem = EventService.GetEventById(EventId);
+        isLoading = false;
+    }
+
+    private int GetTotalRegistrations()
+    {
+        return AttendanceService.GetTotalRegistrationsForEvent(EventId);
+    }
+
+    private int GetCheckedInCount()
+    {
+        return AttendanceService.GetEventAttendanceCount(EventId);
+    }
+}
+

@@ -1,0 +1,51 @@
+﻿@page "/"
+@inject EventService EventService
+@inject UserSessionService UserSessionService
+
+<PageTitle>Home - EventEase</PageTitle>
+
+<h1>Welcome to EventEase</h1>
+<p>Your premier destination for corporate and social event management.</p>
+
+<h2>Featured Events</h2>
+
+@if (events == null)
+{
+    <p><em>Loading events...</em></p>
+}
+else if (events.Count == 0)
+{
+    <p><em>No events available at this time.</em></p>
+}
+else
+{
+    <div class="row">
+        <Virtualize Items="@events" Context="eventItem" ItemSize="400">
+            <div class="col-md-6 col-lg-4 mb-4">
+                <EventCard EventItem="eventItem" />
+            </div>
+        </Virtualize>
+    </div>
+    <div class="mt-4">
+        <a href="/events" class="btn btn-primary">View All Events</a>
+    </div>
+}
+
+@code {
+    private List<Event>? events;
+
+    protected override void OnInitialized()
+    {
+        // Ensure session is initialized for state management
+        if (UserSessionService.CurrentSession == null)
+        {
+            UserSessionService.CreateSession();
+        }
+        else
+        {
+            UserSessionService.UpdateSessionActivity();
+        }
+
+        events = EventService.GetEvents();
+    }
+}

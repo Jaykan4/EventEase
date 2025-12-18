@@ -1,0 +1,43 @@
+@page "/events"
+@using Project4_EventApp.Services
+@inject EventService EventService
+@inject NavigationManager Navigation
+
+<PageTitle>Events - EventEase</PageTitle>
+
+<h1>Browse Events</h1>
+
+<p>Discover amazing events and experiences</p>
+
+@if (events == null)
+{
+    <p><em>Loading events...</em></p>
+}
+else if (events.Count == 0)
+{
+    <p><em>No events available at this time.</em></p>
+}
+else
+{
+    <div class="row">
+        <Virtualize Items="@events" Context="eventItem" ItemSize="400">
+            <div class="col-md-6 col-lg-4 mb-4">
+                <EventCard EventItem="eventItem" />
+            </div>
+        </Virtualize>
+    </div>
+    
+    <div class="mt-3">
+        <small class="text-muted">Showing @events.Count event(s)</small>
+    </div>
+}
+
+@code {
+    private List<Event>? events;
+
+    protected override void OnInitialized()
+    {
+        events = EventService.GetEvents();
+    }
+}
+

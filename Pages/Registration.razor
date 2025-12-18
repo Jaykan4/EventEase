@@ -1,0 +1,234 @@
+@page "/register/{EventId:int}"
+@using Project4_EventApp.Services
+@inject EventService EventService
+@inject AttendanceService AttendanceService
+@inject UserSessionService UserSessionService
+@inject NavigationManager Navigation
+
+<PageTitle>Event Registration - EventEase</PageTitle>
+
+@if (isLoading)
+{
+    <div class="container">
+        <div class="row">
+            <div class="col-md-8 offset-md-2">
+                <p><em>Loading event information...</em></p>
+            </div>
+        </div>
+    </div>
+}
+else if (eventItem == null)
+{
+    <div class="container">
+        <div class="row">
+            <div class="col-md-8 offset-md-2">
+                <div class="alert alert-warning" role="alert">
+                    <h4 class="alert-heading">Event Not Found</h4>
+                    <p>The event you're trying to register for doesn't exist or has been removed.</p>
+                    <hr>
+                    <p class="mb-0">
+                        <a href="/events" class="btn btn-primary">Browse All Events</a>
+                        <a href="/" class="btn btn-secondary">Go to Home</a>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container">
+        <div class="row">
+            <div class="col-md-8 offset-md-2">
+                <h1>Register for Event</h1>
+                
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <h5 class="card-title">@eventItem.Name</h5>
+                        <p class="card-text">
+                            <strong>Date:</strong> @eventItem.Date.ToString("MMMM dd, yyyy 'at' h:mm tt")<br />
+                            <strong>Location:</strong> @eventItem.Location
+                        </p>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">Registration Form</h5>
+                        
+                        @if (alreadyRegistered)
+                        {
+                            <div class="alert alert-info" role="alert">
+                                <h5 class="alert-heading">Already Registered</h5>
+                                <p>You are already registered for this event.</p>
+                                <hr>
+                                <a href="/attendance" class="btn btn-primary">View My Registrations</a>
+                                <a href="/event/@EventId" class="btn btn-secondary">Back to Event</a>
+                            </div>
+                        }
+                        else
+                        {
+                            @if (!string.IsNullOrEmpty(errorMessage))
+                            {
+                                <div class="alert alert-danger" role="alert">
+                                    @errorMessage
+                                </div>
+                            }
+
+                            <EditForm Model="@registrationForm" OnValidSubmit="HandleValidSubmit">
+                                <DataAnnotationsValidator />
+                                
+                                <div class="mb-3">
+                                    <label for="name" class="form-label">Full Name <span class="text-danger">*</span></label>
+                                    <InputText id="name" @bind-Value="registrationForm.Name" class="form-control" />
+                                    <ValidationMessage For="@(() => registrationForm.Name)" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label for="email" class="form-label">Email <span class="text-danger">*</span></label>
+                                    <InputText id="email" @bind-Value="registrationForm.Email" class="form-control" type="email" />
+                                    <ValidationMessage For="@(() => registrationForm.Email)" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label for="phone" class="form-label">Phone Number <span class="text-danger">*</span></label>
+                                    <InputText id="phone" @bind-Value="registrationForm.Phone" class="form-control" placeholder="(555) 123-4567" />
+                                    <ValidationMessage For="@(() => registrationForm.Phone)" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label for="guests" class="form-label">Number of Guests</label>
+                                    <InputNumber id="guests" @bind-Value="registrationForm.NumberOfGuests" class="form-control" min="1" max="20" />
+                                    <small class="form-text text-muted">Including yourself</small>
+                                    <ValidationMessage For="@(() => registrationForm.NumberOfGuests)" />
+                                </div>
+
+                                <div class="d-flex gap-2">
+                                    <button type="submit" class="btn btn-primary" disabled="@registrationSuccess">Register</button>
+                                    <a href="/event/@EventId" class="btn btn-secondary">Cancel</a>
+                                </div>
+                            </EditForm>
+
+                            @if (registrationSuccess)
+                            {
+                                <div class="alert alert-success mt-3" role="alert">
+                                    <h5 class="alert-heading">Registration Successful!</h5>
+                                    <p>Thank you for registering for @eventItem.Name. A confirmation has been sent to your email.</p>
+                                    <hr>
+                                    <div class="d-flex gap-2">
+                                        <a href="/attendance" class="btn btn-primary">View My Registrations</a>
+                                        <a href="/events" class="btn btn-secondary">Browse More Events</a>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int EventId { get; set; }
+
+    private Event? eventItem;
+    private RegistrationForm registrationForm = new();
+    private bool registrationSuccess = false;
+    private bool isLoading = true;
+    private bool alreadyRegistered = false;
+    private string? errorMessage;
+
+    protected override void OnInitialized()
+    {
+        if (EventId <= 0)
+        {
+            isLoading = false;
+            return;
+        }
+
+        eventItem = EventService.GetEventById(EventId);
+        isLoading = false;
+
+        // Initialize or update session
+        if (UserSessionService.CurrentSession == null)
+        {
+            UserSessionService.CreateSession();
+        }
+        else
+        {
+            UserSessionService.UpdateSessionActivity();
+        }
+
+        // Check if already registered
+        if (eventItem != null && UserSessionService.CurrentSession?.UserEmail != null)
+        {
+            if (AttendanceService.IsAlreadyRegistered(EventId, UserSessionService.CurrentSession.UserEmail))
+            {
+                alreadyRegistered = true;
+            }
+        }
+    }
+
+    private void HandleValidSubmit()
+    {
+        try
+        {
+            // Validate event exists
+            if (eventItem == null || UserSessionService.CurrentSession == null)
+            {
+                errorMessage = "Unable to process registration. Please try again.";
+                return;
+            }
+
+            // Check for duplicate registration
+            if (AttendanceService.IsAlreadyRegistered(EventId, registrationForm.Email))
+            {
+                errorMessage = "This email is already registered for this event.";
+                return;
+            }
+
+            // Create registration
+            var registration = new EventRegistration
+            {
+                EventId = EventId,
+                AttendeeName = registrationForm.Name,
+                AttendeeEmail = registrationForm.Email,
+                AttendeePhone = registrationForm.Phone,
+                NumberOfGuests = registrationForm.NumberOfGuests,
+                SessionId = UserSessionService.CurrentSession.SessionId
+            };
+
+            AttendanceService.RegisterForEvent(registration);
+            
+            // Update session with user info
+            UserSessionService.UpdateUserInfo(registrationForm.Name, registrationForm.Email);
+            
+            registrationSuccess = true;
+            errorMessage = null;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An error occurred: {ex.Message}";
+        }
+    }
+
+    public class RegistrationForm
+    {
+        [Required(ErrorMessage = "Name is required")]
+        public string Name { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Email is required")]
+        [EmailAddress(ErrorMessage = "Invalid email address")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Phone number is required")]
+        [Phone(ErrorMessage = "Invalid phone number")]
+        public string Phone { get; set; } = string.Empty;
+
+        [Range(1, 20, ErrorMessage = "Number of guests must be between 1 and 20")]
+        public int NumberOfGuests { get; set; } = 1;
+    }
+}
+

@@ -1,0 +1,149 @@
+@page "/attendance"
+@using Project4_EventApp.Services
+@inject AttendanceService AttendanceService
+@inject EventService EventService
+@inject UserSessionService UserSessionService
+@inject NavigationManager Navigation
+
+<PageTitle>My Registrations - EventEase</PageTitle>
+
+<h1>My Event Registrations</h1>
+
+@if (UserSessionService.CurrentSession == null)
+{
+    <div class="alert alert-info" role="alert">
+        <p>No active session found. <a href="/">Start browsing events</a> to register.</p>
+    </div>
+}
+else
+{
+    @if (myRegistrations == null)
+    {
+        <p><em>Loading your registrations...</em></p>
+    }
+    else if (myRegistrations.Count == 0)
+    {
+        <div class="alert alert-info" role="alert">
+            <h5 class="alert-heading">No Registrations Yet</h5>
+            <p>You haven't registered for any events yet.</p>
+            <hr>
+            <a href="/events" class="btn btn-primary">Browse Events</a>
+        </div>
+    }
+    else
+    {
+        <div class="mb-4">
+            <p class="text-muted">You have registered for <strong>@myRegistrations.Count</strong> event(s)</p>
+        </div>
+
+        <div class="row">
+            @foreach (var registration in myRegistrations.OrderBy(r => GetEventDate(r.EventId)))
+            {
+                var eventItem = EventService.GetEventById(registration.EventId);
+                @if (eventItem != null)
+                {
+                    <div class="col-md-6 mb-4">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h5 class="card-title">@eventItem.Name</h5>
+                                <p class="card-text">
+                                    <strong>Date:</strong> @eventItem.Date.ToString("MMMM dd, yyyy 'at' h:mm tt")<br />
+                                    <strong>Location:</strong> @eventItem.Location<br />
+                                    <strong>Registered:</strong> @registration.RegistrationDate.ToString("MMMM dd, yyyy")<br />
+                                    <strong>Attendees:</strong> @(registration.NumberOfGuests + 1) (@registration.NumberOfGuests guest(s) + you)<br />
+                                    <strong>Status:</strong> 
+                                    @if (registration.IsCheckedIn)
+                                    {
+                                        <span class="badge bg-success">Checked In</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning">Not Checked In</span>
+                                    }
+                                </p>
+                                <div class="d-flex gap-2">
+                                    <a href="/event/@eventItem.Id" class="btn btn-sm btn-primary">View Details</a>
+                                    @if (!registration.IsCheckedIn && eventItem.Date.Date <= DateTime.Today)
+                                    {
+                                        <button class="btn btn-sm btn-success" @onclick="() => CheckIn(registration.Id)">Check In</button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(checkInMessage))
+        {
+            <div class="alert alert-success mt-3" role="alert">
+                @checkInMessage
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger mt-3" role="alert">
+                @errorMessage
+            </div>
+        }
+    }
+}
+
+@code {
+    private List<EventRegistration>? myRegistrations;
+    private string? checkInMessage;
+    private string? errorMessage;
+
+    protected override void OnInitialized()
+    {
+        if (UserSessionService.CurrentSession != null)
+        {
+            LoadRegistrations();
+        }
+        else
+        {
+            UserSessionService.CreateSession();
+        }
+    }
+
+    private void LoadRegistrations()
+    {
+        if (UserSessionService.CurrentSession != null)
+        {
+            myRegistrations = AttendanceService.GetRegistrationsBySessionId(UserSessionService.CurrentSession.SessionId);
+        }
+    }
+
+    private void CheckIn(int registrationId)
+    {
+        try
+        {
+            if (AttendanceService.CheckInAttendee(registrationId))
+            {
+                checkInMessage = "Successfully checked in!";
+                errorMessage = null;
+                LoadRegistrations();
+                StateHasChanged();
+            }
+            else
+            {
+                errorMessage = "Unable to check in. Please try again.";
+                checkInMessage = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error during check-in: {ex.Message}";
+            checkInMessage = null;
+        }
+    }
+
+    private DateTime GetEventDate(int eventId)
+    {
+        var eventItem = EventService.GetEventById(eventId);
+        return eventItem?.Date ?? DateTime.MaxValue;
+    }
+}
+
